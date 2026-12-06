@@ -1,5 +1,4 @@
-// Client suite (G1–G3) + REST smoke test. Simulated locally only — no real hosted connector, server fleet, laptop or
-// terminal agent is connected. Tokens are handed to child processes via env/stdin, never argv or files.
+// Client suite: official MCP SDK (shared credential and per-agent token), curl REST, and mcp-remote stdio. Simulated locally only — no real hosted connector, server fleet, laptop, or terminal agent is connected. Tokens are handed to child processes via env/stdin, never argv or files.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -38,25 +37,25 @@ export default async function ({ C, one }) {
   const s = suite("clients");
   const T = C.T;
 
-  // G1 shared-credential fleet: official TS MCP SDK, streamable HTTP, static headers (as a remote connector would send)
+  // shared-fleet-client shared-credential fleet: official TS MCP SDK, streamable HTTP, static headers (as a remote connector would send)
   {
     const t = new StreamableHTTPClientTransport(new URL(URL_), { requestInit: { headers: { authorization: `Bearer ${T["fleet-a"]}`, "x-hub-agent": "member-02" } } });
     const c = new Client({ name: "sim-shared-connector", version: "1.0.0" });
     await c.connect(t);
     const r = await sdkFlow(c, "shared", s, { recipient: "member-02", expectAgent: "member-02", expectIdentity: "claimed" });
-    s.check("G1 shared-credential fleet: @modelcontextprotocol/sdk Client over streamable HTTP (fleet token + X-Hub-Agent)", r.ok, r.detail);
+    s.check("shared-fleet-client shared-credential fleet: @modelcontextprotocol/sdk Client over streamable HTTP (fleet token + X-Hub-Agent)", r.ok, r.detail);
     await c.close();
   }
-  // G1' remote agent speaking MCP via the same SDK (fallback path)
+  // remote-mcp-client remote agent speaking MCP via the same SDK (fallback path)
   {
     const t = new StreamableHTTPClientTransport(new URL(URL_), { requestInit: { headers: { authorization: `Bearer ${T["agent-25"]}` } } });
     const c = new Client({ name: "sim-agent-mcp", version: "1.0.0" });
     await c.connect(t);
     const r = await sdkFlow(c, "agent-mcp", s, { recipient: "agent-25", expectAgent: "agent-25", expectIdentity: "verified" });
-    s.check("G1' remote agent via MCP SDK (fallback path), per-agent token", r.ok, r.detail);
+    s.check("remote-mcp-client remote agent via MCP SDK (fallback path), per-agent token", r.ok, r.detail);
     await c.close();
   }
-  // G2 remote headless: plain curl against REST, no MCP library
+  // rest-curl-client remote headless: plain curl against REST, no MCP library
   {
     const tok = T["agent-26"];
     const steps = [];
@@ -71,9 +70,9 @@ export default async function ({ C, one }) {
     const codes = [await curl("mh_" + "Z".repeat(43), "GET", "/v1/whoami"), await curl(tok, "POST", "/v1/notes", { topic: "g2", body: "x".repeat(40000) })];
     const ok = steps.map((x) => x[1].status).join() === "200,201,201,200,200,200,200" && steps[0][1].data.agent === "agent-26" && steps[4][1].data.acked.length === ids.length && ids.length >= 1 &&
       steps[5][1].data.count === 1 && steps[6][1].data.count === 1 && codes[0].status === 401 && codes[1].status === 413;
-    s.check("G2 remote headless via curl REST (7 ops) + documented 401/413", ok, steps.map(([n, r]) => `${n} ${r.status}`).join(", ") + `; bad token ${codes[0].status}, oversize ${codes[1].status}`);
+    s.check("rest-curl-client remote headless via curl REST (7 ops) + documented 401/413", ok, steps.map(([n, r]) => `${n} ${r.status}`).join(", ") + `; bad token ${codes[0].status}, oversize ${codes[1].status}`);
   }
-  // G3 laptop stdio client: mcp-remote bridge; token from env var, header uses ${HUB_AUTH} placeholder
+  // stdio-bridge-client laptop stdio client: mcp-remote bridge; token from env var, header uses ${HUB_AUTH} placeholder
   {
     const bin = `${ROOT}node_modules/mcp-remote/dist/proxy.js`;
     const t = new StdioClientTransport({
@@ -90,9 +89,9 @@ export default async function ({ C, one }) {
     catch (e) { r.detail = "bridge error: " + C.redact(String(e.message)).slice(0, 300) + " | " + C.redact(bridgeLog).slice(-400); }
     await c.close().catch(() => {});
     const leak = bridgeLog.includes(T["laptop-01"]);
-    s.check("G3 laptop stdio client via mcp-remote bridge (token from env, not argv/config)", r.ok && !leak, `${r.detail}; token in bridge log: ${leak}`);
+    s.check("stdio-bridge-client laptop stdio client via mcp-remote bridge (token from env, not argv/config)", r.ok && !leak, `${r.detail}; token in bridge log: ${leak}`);
   }
-  // G3' laptop CLI agent via REST fetch (laptop-03) and remote-HTTP-capable client (laptop-02) via SDK
+  // laptop-http-client laptop CLI agent via REST fetch (laptop-03) and remote-HTTP-capable client (laptop-02) via SDK
   {
     const t = new StreamableHTTPClientTransport(new URL(URL_), { requestInit: { headers: { authorization: `Bearer ${T["laptop-02"]}` } } });
     const c = new Client({ name: "sim-cursor", version: "1.0.0" });
@@ -100,10 +99,10 @@ export default async function ({ C, one }) {
     const r = await sdkFlow(c, "laptop-02", s, { recipient: "laptop-02", expectAgent: "laptop-02", expectIdentity: "verified" });
     await c.close();
     const w = await curl(T["laptop-03"], "GET", "/v1/whoami");
-    s.check("G3' laptop remote-HTTP MCP client (SDK) + CLI agent (curl REST)", r.ok && w.data.agent === "laptop-03", `${r.detail}; cli whoami=${w.data.agent}`);
+    s.check("laptop-http-client laptop remote-HTTP MCP client (SDK) + CLI agent (curl REST)", r.ok && w.data.agent === "laptop-03", `${r.detail}; cli whoami=${w.data.agent}`);
   }
   const g = one("SELECT COUNT(DISTINCT principal_id) p FROM notes WHERE topic LIKE 'g-%' OR topic = 'g2'").p;
-  s.check("G* each client group wrote under its own principal", g === 5, `${g} distinct principals (fleet-a, agent-25, agent-26, laptop-01, laptop-02)`);
+  s.check("all-client-groups each client group wrote under its own principal", g === 5, `${g} distinct principals (fleet-a, agent-25, agent-26, laptop-01, laptop-02)`);
 
   // REST smoke test (steering): whoami → notes with Idempotency-Key → inbox/claim
   const tok = T["agent-27"];
