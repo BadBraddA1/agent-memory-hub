@@ -21,11 +21,15 @@ spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "DB", "--local", "--c
 const dry = await node(["scripts/mint-tokens.mjs", ...ROSTER, ...LOCAL]);
 const nAgents0 = sql("SELECT COUNT(*) c FROM agents")[0].c;
 step("mint dry run mints nothing, prints no secrets, writes no rows", dry.status === 0 && dry.stdout === "" && /DRY RUN/.test(dry.stderr) && nAgents0 === 0, `exit ${dry.status}, ${nAgents0} rows`);
-const noPep = await node(["scripts/mint-tokens.mjs", "--apply", ...ROSTER, ...LOCAL]);
+const noStore = await node(["scripts/mint-tokens.mjs", "--apply", "--init-pepper", ...ROSTER, ...LOCAL]);
+step("mint --apply refuses without an explicit --store", noStore.status !== 0 && /--store/.test(noStore.stderr) && noStore.stdout === "");
+const shortPep = await node(["scripts/mint-tokens.mjs", "--apply", "--store", "stdout", ...ROSTER, ...LOCAL], { TOKEN_PEPPER: "short-pepper-value" });
+step("mint --apply refuses a pepper shorter than 32 characters", shortPep.status !== 0 && /32/.test(shortPep.stderr) && shortPep.stdout === "");
+const noPep = await node(["scripts/mint-tokens.mjs", "--apply", "--store", "stdout", ...ROSTER, ...LOCAL]);
 step("mint --apply refuses without TOKEN_PEPPER or --init-pepper", noPep.status !== 0 && /TOKEN_PEPPER/.test(noPep.stderr) && noPep.stdout === "");
 
 // stdout store: secrets are printed once as NAME=value; stderr carries only ids/counts + a warning.
-const m = await node(["scripts/mint-tokens.mjs", "--apply", "--init-pepper", ...ROSTER, ...LOCAL]);
+const m = await node(["scripts/mint-tokens.mjs", "--apply", "--store", "stdout", "--init-pepper", ...ROSTER, ...LOCAL]);
 const store = Object.fromEntries(m.stdout.split("\n").filter(Boolean).map((l) => { const i = l.indexOf("="); return [l.slice(0, i), l.slice(i + 1)]; }));
 const names = Object.keys(store).sort();
 const leaked = Object.values(store).some((v) => m.stderr.includes(v));
@@ -58,9 +62,9 @@ try {
 // command store: value on stdin, name in env, never argv; a failing store command aborts BEFORE D1 is touched.
 const hashOf = (id) => sql(`SELECT token_hash h FROM agents WHERE id='${id}'`)[0].h;
 const before2 = hashOf("agent-02"), before3 = hashOf("agent-03");
-const failing = await node(["scripts/mint-tokens.mjs", "--apply", "--only", "agent-02", "--store", "command", "--store-cmd", "cat >/dev/null; exit 3", ...ROSTER, ...LOCAL], { TOKEN_PEPPER: store.TOKEN_PEPPER });
+const failing = await node(["scripts/mint-tokens.mjs", "--apply", "--store", "command", "--only", "agent-02", "--store-cmd", "cat >/dev/null; exit 3", ...ROSTER, ...LOCAL], { TOKEN_PEPPER: store.TOKEN_PEPPER });
 step("command store failure aborts before D1 (hash unchanged)", failing.status !== 0 && hashOf("agent-02") === before2, `exit ${failing.status}`);
-const okCmd = await node(["scripts/mint-tokens.mjs", "--apply", "--only", "agent-03", "--store", "command", "--store-cmd", 'test -n "$HUB_SECRET_NAME" && [ "$(wc -c)" -gt 20 ]', ...ROSTER, ...LOCAL], { TOKEN_PEPPER: store.TOKEN_PEPPER });
+const okCmd = await node(["scripts/mint-tokens.mjs", "--apply", "--store", "command", "--only", "agent-03", "--store-cmd", 'test -n "$HUB_SECRET_NAME" && [ "$(wc -c)" -gt 20 ]', ...ROSTER, ...LOCAL], { TOKEN_PEPPER: store.TOKEN_PEPPER });
 step("command store success: rotates token (hash changes), prints nothing on stdout", okCmd.status === 0 && okCmd.stdout === "" && hashOf("agent-03") !== before3, `exit ${okCmd.status}`);
 
 // No minted secret may be on disk (repo tree excluding node_modules, or the temp dir).

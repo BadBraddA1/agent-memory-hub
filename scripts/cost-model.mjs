@@ -1,9 +1,28 @@
-// Cost ESTIMATE for the memory hub on Workers Paid. List prices fetched 2026-12-06 from:
+// Cost ESTIMATE for the memory hub on Workers Paid. List prices as of 2026-12-06 (estimates, not a live quote) from:
 //  https://developers.cloudflare.com/workers/platform/pricing/   https://developers.cloudflare.com/d1/platform/pricing/
 //  https://developers.cloudflare.com/vectorize/platform/pricing/ https://developers.cloudflare.com/workers-ai/platform/pricing/
-// Rows/op are MEASURED locally (results/concurrency.json, C4 metrics). CPU/request is ASSUMED (not measurable in Miniflare).
-import { readFileSync, writeFileSync } from "node:fs";
-const m = JSON.parse(readFileSync(new URL("../results/concurrency.json", import.meta.url))).metrics.d1_rows_per_op;
+// Rows/op: bundled defaults from a local mixed-load run, overridden by results/concurrency.json when present
+// (after `npm test`). CPU/request is ASSUMED (not measurable in Miniflare).
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+const DEFAULT_ROWS = {
+  write_note:   { samples: 13304, avg_rows_read: 8,      avg_rows_written: 10.9, avg_queries: 3 },
+  send_message: { samples: 5706,  avg_rows_read: 12,     avg_rows_written: 11.9, avg_queries: 3 },
+  inbox_claim:  { samples: 3472,  avg_rows_read: 26.1,   avg_rows_written: 3.2,  avg_queries: 3 },
+  search_notes: { samples: 5124,  avg_rows_read: 15141.2, avg_rows_written: 0,    avg_queries: 2 },
+  history:      { samples: 5278,  avg_rows_read: 101.6,  avg_rows_written: 0,    avg_queries: 2 },
+  ack_message:  { samples: 1442,  avg_rows_read: 23.7,   avg_rows_written: 16.3, avg_queries: 3 },
+};
+const measuredPath = new URL("../results/concurrency.json", import.meta.url);
+let m = DEFAULT_ROWS, source = "bundled defaults from a local mixed-load run (re-run npm test, then npm run cost, to use your latest numbers)";
+if (existsSync(measuredPath)) {
+  try {
+    m = JSON.parse(readFileSync(measuredPath)).metrics.d1_rows_per_op;
+    source = "results/concurrency.json from the last npm test run";
+  } catch (e) {
+    console.error("cost-model: could not read results/concurrency.json (" + e.message + "); using bundled defaults");
+  }
+}
+console.error("cost-model: " + source);
 const MIX = { write_note: .40, search_notes: .20, history: .15, send_message: .10, inbox_claim: .10, ack_message: .05 };
 const CPU_MS = 10, REQ_PER_OP = 2;      // assumed: 10 ms CPU/op, 2 HTTP requests/op (MCP initialize amortised pessimistically)
 const NOTE_BYTES = 1500, MONTHS = 12;    // stored bytes/note incl. FTS + activity + indexes (assumed), corpus age for steady state
@@ -34,5 +53,7 @@ const out = [
   scenario("full (15 agents x 2000 ops/day, 2% search match)", 15, 2000, 0.02),
   scenario("full worst case (every note matches every search)", 15, 2000, 1),
 ];
-writeFileSync(new URL("../results/cost-model.json", import.meta.url), JSON.stringify({ assumptions: { MIX, CPU_MS, REQ_PER_OP, NOTE_BYTES, MONTHS }, scenarios: out }, null, 1));
+const outDir = new URL("../results/", import.meta.url);
+mkdirSync(outDir, { recursive: true });
+writeFileSync(new URL("cost-model.json", outDir), JSON.stringify({ source, assumptions: { MIX, CPU_MS, REQ_PER_OP, NOTE_BYTES, MONTHS }, scenarios: out }, null, 1));
 for (const s of out) console.log(s.name, "| ops/mo", s.ops_month, "| rows read", (s.d1_rows_read / 1e9).toFixed(2) + "B", "| written", (s.d1_rows_written / 1e6).toFixed(1) + "M", "| GB", s.storage_gb, "| core $" + s.core_usd, JSON.stringify(s.breakdown_usd), "| +vector $" + s.vectorize_plus_embeddings_usd);

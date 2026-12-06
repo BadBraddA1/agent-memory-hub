@@ -29,7 +29,7 @@ async function authenticate(req: Request, env: Env, meter: Meter): Promise<Princ
   const h = req.headers.get("Authorization") ?? "";
   const m = /^Bearer ([A-Za-z0-9_\-]{20,200})$/.exec(h);
   if (!m) { logAuthFail(req, h ? "malformed" : "missing", null); return null; }
-  if (!env.TOKEN_PEPPER) { logAuthFail(req, "server_misconfigured", null); return null; } // fail closed
+  if (!env.TOKEN_PEPPER || env.TOKEN_PEPPER.length < 32) { logAuthFail(req, "server_misconfigured", null); return null; } // fail closed (missing or short pepper)
   const hash = await hmacHex(env.TOKEN_PEPPER, m[1]);
   const r = await env.DB.prepare(
     `SELECT a.id, a.client_group, EXISTS (SELECT 1 FROM agents c WHERE c.parent_id = a.id) AS has_children

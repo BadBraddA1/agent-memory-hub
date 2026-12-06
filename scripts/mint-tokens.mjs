@@ -7,17 +7,18 @@
 //  - No token or pepper is ever written to disk or put in argv. Output on stderr = ids, names, counts only.
 //  - DEFAULT IS A DRY RUN that contacts nothing and mints nothing. --apply is required.
 //
-// Secret stores (--store):
-//   stdout   (default)  prints `NAME=value` lines to stdout ONCE. Refuses to run if stdout is a terminal;
-//                       pipe it straight into your secrets manager's import command. Nothing is kept anywhere else.
-//   command             runs --store-cmd once per secret via `sh -c`, with the secret NAME in env HUB_SECRET_NAME and the
-//                       VALUE on stdin (never argv). A non-zero exit aborts the run BEFORE D1 is touched.
-//                       Works with any CLI that can read a value from stdin (Doppler, Infisical, 1Password CLI, Vault, ...);
-//                       check your tool's docs for the exact stdin invocation.
+// Secret stores (--store). --apply requires an explicit --store; there is no default.
+//   stdout    prints `NAME=value` lines to stdout ONCE. Refuses to run if stdout is a terminal;
+//             pipe it straight into your secrets manager's import command. Do not redirect to a file.
+//             Nothing is kept anywhere else.
+//   command   runs --store-cmd once per secret via `sh -c`, with the secret NAME in env HUB_SECRET_NAME and the
+//             VALUE on stdin (never argv). A non-zero exit aborts the run BEFORE D1 is touched.
+//             Works with any CLI that can read a value from stdin (Doppler, Infisical, 1Password CLI, Vault, ...);
+//             check your tool's docs for the exact stdin invocation.
 //
 // Usage:
-//   TOKEN_PEPPER=... node scripts/mint-tokens.mjs --apply [--roster scripts/roster.json] [--only agent-01,laptop-01]
-//        [--store stdout|command] [--store-cmd '<cmd>'] [--init-pepper] [--target remote|local] [--db NAME] [--env NAME] [--config FILE]
+//   TOKEN_PEPPER=... node scripts/mint-tokens.mjs --apply --store stdout|command [--roster scripts/roster.json] [--only agent-01,laptop-01]
+//        [--store-cmd '<cmd>'] [--init-pepper] [--target remote|local] [--db NAME] [--env NAME] [--config FILE]
 //   --init-pepper  generate a FRESH pepper, deliver it through the store as TOKEN_PEPPER (and use it for this run).
 //                  You must also set the same value as the Worker secret TOKEN_PEPPER (see docs/self-host.md).
 import { randomBytes, createHmac } from "node:crypto";
@@ -27,13 +28,14 @@ import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2), flag = (f) => args.includes(f), val = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : undefined; };
 const die = (msg) => { console.error("mint-tokens: " + msg); process.exit(1); };
 const APPLY = flag("--apply"), INIT_PEPPER = flag("--init-pepper"), TARGET = val("--target") ?? "remote";
-const STORE = val("--store") ?? "stdout", STORE_CMD = val("--store-cmd");
+const STORE = val("--store"), STORE_CMD = val("--store-cmd");
 const ONLY = val("--only")?.split(",").map((s) => s.trim()).filter(Boolean);
 const DB = val("--db") ?? "agent-memory-hub", ENV = val("--env") ?? "", CONFIG = val("--config");
 const explicitRoster = val("--roster");
 const rosterPath = explicitRoster ?? (existsSync(new URL("./roster.json", import.meta.url)) ? new URL("./roster.json", import.meta.url) : new URL("./roster.example.json", import.meta.url));
 if (APPLY && !explicitRoster && !existsSync(new URL("./roster.json", import.meta.url))) die("--apply needs your own roster: copy scripts/roster.example.json to scripts/roster.json (or pass --roster)");
-if (!["stdout", "command"].includes(STORE)) die(`unknown --store ${STORE} (use stdout or command)`);
+if (APPLY && !STORE) die("--apply requires --store stdout|command (there is no default; do not redirect stdout to a file)");
+if (STORE && !["stdout", "command"].includes(STORE)) die(`unknown --store ${STORE} (use stdout or command)`);
 if (STORE === "command" && !STORE_CMD) die("--store command requires --store-cmd '<command>'");
 if (!["remote", "local"].includes(TARGET)) die("--target must be remote or local");
 const roster = JSON.parse(readFileSync(rosterPath, "utf8")).principals;
@@ -48,7 +50,7 @@ if (ONLY) for (const id of ONLY) if (!roster.some((p) => p.id === id)) die(`--on
 const secretName = (id) => "MH_TOKEN_" + id.toUpperCase().replace(/-/g, "_");
 const now = Date.now(), q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
-console.error(`mint-tokens: ${APPLY ? "APPLY" : "DRY RUN (nothing minted, nothing contacted)"} | store ${STORE} | D1 ${DB} (${TARGET}${ENV ? `, --env ${ENV}` : ""})`);
+console.error(`mint-tokens: ${APPLY ? "APPLY" : "DRY RUN (nothing minted, nothing contacted)"} | store ${STORE ?? "(none)"} | D1 ${DB} (${TARGET}${ENV ? `, --env ${ENV}` : ""})`);
 for (const p of targets) console.error(`  ${p.id} [${p.group}] -> ${secretName(p.id)}${p.children ? ` (+${p.children.length} claimed children, no token)` : ""}`);
 if (!APPLY) { console.error("Re-run with --apply to mint. Re-minting an existing id ROTATES its token (the old one stops working)."); process.exit(0); }
 
@@ -61,6 +63,7 @@ if (INIT_PEPPER) {
   pepper = randomBytes(32).toString("base64url"); newPepper = true; // fresh, never a local/test value
 }
 if (!pepper) die("TOKEN_PEPPER env var not set (inject it from your secrets manager), or use --init-pepper for first setup");
+if (pepper.length < 32) die("TOKEN_PEPPER must be at least 32 characters (generate with: node -e \"console.log(require('crypto').randomBytes(32).toString('base64url'))\")");
 const hmac = (t) => createHmac("sha256", pepper).update(t).digest("hex");
 
 // 1. Generate tokens in memory.

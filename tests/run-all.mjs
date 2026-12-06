@@ -23,24 +23,24 @@ for (const name of ["auth", "identity", "history", "inbox", "parity", "failures"
 const log1 = srv.log();
 await srv.stop();
 
-console.log("phase 2: restart durability (F8), wrong/empty pepper (A6), auth-failure logging");
+console.log("phase 2: restart durability, wrong/empty/short pepper, auth-failure logging");
 const f = suite("restart_and_pepper");
 const snap = () => one("SELECT (SELECT COUNT(*) FROM notes) n, (SELECT COUNT(*) FROM messages) m, (SELECT COUNT(*) FROM activity) a, (SELECT SUM(id * length(body)) FROM notes) ck");
 const before = snap();
 srv = await startServer(C);
 const after = snap();
 const back = await rest(C.T["agent-01"], "GET", "/v1/history?topic=deploy-x");
-f.check("F8 restart durability: row counts + checksum identical, data readable after restart", JSON.stringify(before) === JSON.stringify(after) && back.data.count >= 4, `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+f.check("restart-durable: row counts + checksum identical, data readable after restart", JSON.stringify(before) === JSON.stringify(after) && back.data.count >= 4, `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
 await srv.stop();
-for (const [label, pep] of [["wrong pepper", "not-the-real-pepper-" + "x".repeat(20)], ["empty pepper", ""]]) {
+for (const [label, pep] of [["wrong pepper", "not-the-real-pepper-" + "x".repeat(20)], ["empty pepper", ""], ["short pepper (<32 chars)", "short-pepper-value"]]) {
   srv = await startServer(C, { pepper: pep });
   const rs = [];
   for (const id of ["agent-01", "laptop-01", "fleet-a"]) { rs.push(await call(id === "fleet-a" ? C.fleet("member-01") : C.T[id], "whoami")); rs.push(await rest(id === "fleet-a" ? C.fleet("member-01") : C.T[id], "GET", "/v1/whoami")); }
-  f.check(`A6 ${label}: every request 401 (fail closed), no 500, nothing leaked`, rs.every((r) => r.status === 401) && rs.every((r) => !/pepper|hash|[0-9a-f]{64}/i.test(JSON.stringify(r.data ?? r.error ?? ""))), rs.map((r) => r.status).join(","));
+  f.check(`pepper-mismatch ${label}: every request 401 (fail closed), no 500, nothing leaked`, rs.every((r) => r.status === 401) && rs.every((r) => !/pepper|hash|[0-9a-f]{64}/i.test(JSON.stringify(r.data ?? r.error ?? ""))), rs.map((r) => r.status).join(","));
   await srv.stop();
 }
 const authFails = (log1.match(/"event":"auth_fail"/g) ?? []).length;
-f.check("R4 auth failures logged to Worker logs (reason + 8-hex HMAC fingerprint, never the token)", authFails > 0 && !log1.includes("[TOKEN]") && !log1.includes("[PEPPER]"), `${authFails} auth_fail log lines in phase 1; raw token or pepper in logs: ${log1.includes("[TOKEN]") || log1.includes("[PEPPER]")}`);
+f.check("auth-fail-log auth failures logged to Worker logs (reason + 8-hex HMAC fingerprint, never the token)", authFails > 0 && !log1.includes("[TOKEN]") && !log1.includes("[PEPPER]"), `${authFails} auth_fail log lines in phase 1; raw token or pepper in logs: ${log1.includes("[TOKEN]") || log1.includes("[PEPPER]")}`);
 save(f);
 
 console.log(`phase 3: concurrency on loadtest env (mix ${mixSeconds}s)`);
@@ -62,11 +62,11 @@ await srv.stop();
 sql("DELETE FROM notes WHERE topic='big'");
 save(z);
 
-console.log("phase 5: store unavailable (F1) via nodb env");
+console.log("phase 5: store unavailable (store-unavailable) via nodb env");
 const s5 = suite("store_down");
 srv = await startServer(C, { env: "nodb" });
 const a = await rest(C.T["agent-01"], "GET", "/v1/whoami"), b = await call(C.T["agent-01"], "whoami");
-s5.check("F1 D1 unavailable during auth → 503 + Retry-After, generic message, no internals", a.status === 503 && b.status === 503 && a.headers.get("retry-after") && !/no such table|SQLITE|D1_ERROR|stack/i.test(JSON.stringify(a.data) + JSON.stringify(b)), `rest ${a.status} retry-after=${a.headers.get("retry-after")}, mcp ${b.status}; body: ${JSON.stringify(a.data)}`);
+s5.check("store-unavailable D1 unavailable during auth → 503 + Retry-After, generic message, no internals", a.status === 503 && b.status === 503 && a.headers.get("retry-after") && !/no such table|SQLITE|D1_ERROR|stack/i.test(JSON.stringify(a.data) + JSON.stringify(b)), `rest ${a.status} retry-after=${a.headers.get("retry-after")}, mcp ${b.status}; body: ${JSON.stringify(a.data)}`);
 await srv.stop();
 save(s5);
 
