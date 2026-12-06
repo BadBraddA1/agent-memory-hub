@@ -6,7 +6,9 @@ This project is pre-1.0. **Only the `main` branch is supported.** Older commits 
 
 ## Reporting a vulnerability
 
-Please report suspected vulnerabilities **only** through GitHub's private vulnerability reporting (the repository's *Security* tab → *Report a vulnerability*). There is no other security contact. Do not open a public issue for an unpatched vulnerability. Include steps to reproduce and the affected version, and never include real secrets in a report. We aim to acknowledge reports within 7 days (best effort).
+Please report suspected vulnerabilities to **Hello@Braddcorp.com**. Do not open a public issue for an unpatched vulnerability. Include steps to reproduce and the affected version, and never include real secrets in a report. We aim to acknowledge reports within 7 days (best effort).
+
+GitHub private vulnerability reporting will be added once the repo is public. It is not enabled yet.
 
 ## Threat model (summary)
 

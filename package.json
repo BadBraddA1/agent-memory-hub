@@ -34,5 +34,6 @@
     "memory",
     "cloudflare-workers",
     "d1"
-  ]
+  ],
+  "author": "BraddCorp"
 }
