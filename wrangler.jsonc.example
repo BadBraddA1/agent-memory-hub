@@ -11,6 +11,7 @@
   "observability": { "enabled": true },
   // Custom domain: the zone must be on your Cloudflare account. Wrangler creates the DNS record and certificate.
   // For a first try you can set "workers_dev": true and remove "routes" instead.
+  // WARNING: that publishes the Worker on a public subdomain with bearer-token auth only. Tear it down, or switch to a custom domain behind Cloudflare Access (or a similar authenticating proxy), before storing any real data.
   "routes": [{ "pattern": "hub.example.com", "custom_domain": true }],
   "d1_databases": [
     {

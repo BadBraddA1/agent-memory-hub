@@ -36,7 +36,7 @@ npx wrangler d1 migrations apply DB --remote
 
 Edit `wrangler.jsonc`:
 
-- `routes`: replace `hub.example.com` with a hostname in a zone on your account (wrangler creates the DNS record and certificate), or set `"workers_dev": true` and delete `routes` for a first try on your account's default Cloudflare worker subdomain (wrangler prints the URL on deploy).
+- `routes`: replace `hub.example.com` with a hostname in a zone on your account (wrangler creates the DNS record and certificate), or set `"workers_dev": true` and delete `routes` for a first try on your account's default Cloudflare worker subdomain (wrangler prints the URL on deploy). **Warning:** `workers_dev: true` publishes the Worker on a public subdomain with bearer-token auth only. Tear it down, or switch to a custom domain behind Cloudflare Access (or a similar authenticating proxy), before storing any real data.
 - `ratelimits[*].namespace_id`: any integer (as a string) unique within your account.
 - `vars`: `MAX_BODY_BYTES` (default 32768), `MAX_RESULTS` (default 100), `WRITE_LIMIT_DESC` (text shown in rate-limit errors; keep it consistent with the limits you set).
 - Keep `preview_urls` off in production.
@@ -74,10 +74,10 @@ node scripts/mint-tokens.mjs                      # lists what would be minted; 
 
 Apply with the pepper in the environment. Choose a secret store:
 
-**a) Print once to stdout, piped into your manager** (the script refuses to print secrets to a terminal):
+**a) Print once to stdout, piped into your manager** (the script refuses to print secrets to a terminal; do not redirect to a file):
 
 ```bash
-secrets-tool run -- node scripts/mint-tokens.mjs --apply | <your secrets manager's bulk import for NAME=value lines>
+secrets-tool run -- node scripts/mint-tokens.mjs --apply --store stdout | <your secrets manager's bulk import for NAME=value lines>
 ```
 
 The output is `MH_TOKEN_<ID>=<token>` lines, shown once, with a warning on stderr. Nothing else keeps them.

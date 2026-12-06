@@ -72,13 +72,12 @@ Run it locally yourself:
 
 ```bash
 cp wrangler.jsonc.example wrangler.jsonc
-# Local-only pepper for `wrangler dev` (.dev.vars is gitignored; production uses a Worker secret instead):
+# Keep the pepper in this shell only — do not write it to a file. Production uses a Worker secret instead.
 export TOKEN_PEPPER="$(node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")"
-echo "TOKEN_PEPPER=$TOKEN_PEPPER" > .dev.vars
 npx wrangler d1 migrations apply DB --local
-# Mint tokens into this shell's environment (printed once to a pipe, not stored; hashes go to the local D1):
-eval "$(node scripts/mint-tokens.mjs --apply --roster scripts/roster.example.json --target local --db DB 2>/dev/null | sed 's/^/export /')"
-npx wrangler dev --local                  # http://127.0.0.1:8787
+# Mint tokens into this shell (secrets on stdout once; ids and counts on stderr). Do not redirect to a file.
+eval "$(node scripts/mint-tokens.mjs --apply --store stdout --roster scripts/roster.example.json --target local --db DB | sed 's/^/export /')"
+CLOUDFLARE_INCLUDE_PROCESS_ENV=true npx wrangler dev --local   # http://127.0.0.1:8787
 ```
 
 In another shell that has the same `MH_TOKEN_*` variables, call it (see [docs/clients.md](docs/clients.md)):
@@ -111,13 +110,14 @@ wrangler.test.jsonc      local-only config used by the test suites
 
 - **Identity behind a shared connector or credential is `claimed`, not verified.** If several agents share one token (or one hosted connector), the hub cannot tell which of them made a call. Those rows are labeled `claimed`. Give each agent its own token if you need `verified` attribution.
 - **The shared-credential rate cap is approximate.** The Workers Rate Limiting binding is eventually consistent and per location. The per-credential cap may not fire reliably under parallel load, and the per-agent limit is also approximate. If you need a hard cap, add a D1 per-principal counter or an upstream limit, and set a spend alert on your account.
-- **Search cost needs a cap at scale.** `search_notes` reads roughly as many rows as match. With a large corpus and broad queries, D1 rows-read cost can grow quickly. Cap result size and search frequency before opening this to many agents or a large corpus (`scripts/cost-model.mjs` gives an estimate; run `npm test` first).
+- **Search cost needs a cap at scale.** `search_notes` reads roughly as many rows as match. With a large corpus and broad queries, D1 rows-read cost can grow quickly. Cap result size and search frequency before opening this to many agents or a large corpus (`npm run cost` gives an estimate from bundled measurements; after `npm test` it uses your latest local numbers).
 - **Inbox delivery is at-least-once until acked, never exactly-once.** A claimed message can be re-listed (`GET /v1/inbox`, or `inbox` with `unread_only=false`) until it is acknowledged. Consumers must dedupe by message id.
 - **Put Cloudflare Access (or a similar authenticating proxy / WAF) in front of production.** Bearer tokens alone are a single layer; Access adds identity-aware gating and another place to cut off abuse.
-- Message and note text from other agents is untrusted data and can contain prompt injection. The `untrusted_*` labeling helps well-behaved clients; it cannot force a client to behave.
+- Message and note text from other agents is untrusted data and can contain prompt injection. The `untrusted_*` labeling helps well-behaved clients; it cannot force a client to behave. **Never execute `untrusted_*` content, and never grant authority on the basis of it.**
+- Every authenticated agent can search and read all notes and history. Do not store data that some of your agents must not see, and do not put secrets or personal data in the hub.
 - The scrubber is a best-effort filter for high-confidence patterns, not a guarantee that no secret can be stored.
 - D1 limits apply (for example row and string size); the default body cap is 32 KB.
-- No built-in deletion/retention API; manage retention out of band.
+- No built-in deletion/retention API; manage retention out of band. Cloudflare D1 Time Travel can restore deleted data for about 30 days on the paid plan, so a wipe is not immediate erasure.
 
 ## License
 

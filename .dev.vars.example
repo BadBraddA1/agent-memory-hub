@@ -1,3 +1,7 @@
-# Local `wrangler dev` only. Copy to .dev.vars (gitignored). Placeholder value, not a real secret.
-# Generate your own: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
-TOKEN_PEPPER=replace-me-with-a-long-random-value
+# Optional local `wrangler dev` only, and only if you cannot pass TOKEN_PEPPER through the environment
+# (see the README quickstart: CLOUDFLARE_INCLUDE_PROCESS_ENV=true). Copy to .dev.vars (gitignored).
+# Prefer not to write the pepper to a file at all.
+# The Worker and mint-tokens refuse peppers shorter than 32 characters. The value below is an invalid
+# placeholder so it cannot be used by accident. Generate your own:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+TOKEN_PEPPER=too-short-replace-me
