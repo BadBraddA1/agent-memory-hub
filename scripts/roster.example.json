@@ -1,0 +1,13 @@
+{
+  "_comment": "Copy to scripts/roster.json (gitignored) and edit. Each principal gets ONE bearer token. 'children' are claimable sub-agents of a shared credential: they have no token of their own, so their identity is only ever 'claimed'. group: 'shared' (credential shared by several agents; always claimed), 'remote' (servers / CI / cloud agents), 'local' (developer machines).",
+  "principals": [
+    { "id": "fleet-a", "group": "shared", "role": "fleet", "children": ["member-01", "member-02", "member-03"] },
+    { "id": "agent-01", "group": "remote", "role": "agent" },
+    { "id": "agent-02", "group": "remote", "role": "agent" },
+    { "id": "agent-03", "group": "remote", "role": "agent" },
+    { "id": "laptop-01", "group": "local", "role": "agent" },
+    { "id": "laptop-02", "group": "local", "role": "agent" },
+    { "id": "laptop-03", "group": "local", "role": "agent" },
+    { "id": "drill-01", "group": "remote", "role": "drill", "_comment": "throwaway principal for the revocation drill; keep it revoked" }
+  ]
+}

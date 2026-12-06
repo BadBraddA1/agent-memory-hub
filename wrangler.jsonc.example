@@ -1,0 +1,32 @@
+// Production template. Copy to wrangler.jsonc (gitignored) and fill in the placeholders. See docs/self-host.md.
+// Do not commit real account, zone or database ids.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agent-memory-hub",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Custom domain: the zone must be on your Cloudflare account. Wrangler creates the DNS record and certificate.
+  // For a first try you can set "workers_dev": true and remove "routes" instead.
+  "routes": [{ "pattern": "hub.example.com", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "agent-memory-hub",
+      // Printed by `npx wrangler d1 create agent-memory-hub`
+      "database_id": "REPLACE-WITH-YOUR-D1-DATABASE-ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Approximate, per-location limits (Workers Rate Limiting binding). namespace_id: any integer (as a string) unique within your Cloudflare account.
+  "ratelimits": [
+    { "name": "AGENT_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "PRINCIPAL_LIMITER", "namespace_id": "1002", "simple": { "limit": 300, "period": 60 } }
+  ],
+  "vars": { "MAX_BODY_BYTES": "32768", "MAX_RESULTS": "100", "WRITE_LIMIT_DESC": "60/min per agent, 300/min per credential" }
+  // Secret TOKEN_PEPPER is NOT set here. Pipe it from your secrets manager:
+  //   <secrets-tool> ... | npx wrangler secret put TOKEN_PEPPER
+}

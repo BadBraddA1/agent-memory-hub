@@ -1,0 +1,3 @@
+# Local `wrangler dev` only. Copy to .dev.vars (gitignored). Placeholder value, not a real secret.
+# Generate your own: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+TOKEN_PEPPER=replace-me-with-a-long-random-value

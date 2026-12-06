@@ -1,0 +1,52 @@
+// LOCAL TEST CONFIG ONLY — used by `npm test` (Miniflare/workerd). Never deploy with this file.
+// The database_id values are fake placeholders: local D1 ignores them and no remote database is touched.
+// Test variants live in `env` blocks so the suites can run the same Worker with different limits.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agent-memory-hub-test",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "hub-local", "database_id": "00000000-0000-4000-8000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "ratelimits": [
+    { "name": "AGENT_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "PRINCIPAL_LIMITER", "namespace_id": "1003", "simple": { "limit": 300, "period": 60 } }
+  ],
+  "vars": { "MAX_BODY_BYTES": "32768", "MAX_RESULTS": "100", "WRITE_LIMIT_DESC": "60/min per agent, 300/min per credential" },
+  // TOKEN_PEPPER: the test harness generates it in memory and passes it via the wrangler child process env
+  // (CLOUDFLARE_INCLUDE_PROCESS_ENV). It is never written to a file.
+  "env": {
+    // Same local DB, rate limits raised so load tests measure D1/Worker behavior, not the limiter.
+    "loadtest": {
+      "workers_dev": false,
+      "d1_databases": [
+        { "binding": "DB", "database_name": "hub-local", "database_id": "00000000-0000-4000-8000-000000000000", "migrations_dir": "migrations" }
+      ],
+      "ratelimits": [
+        { "name": "AGENT_LIMITER", "namespace_id": "1002", "simple": { "limit": 1000000, "period": 60 } },
+        { "name": "PRINCIPAL_LIMITER", "namespace_id": "1004", "simple": { "limit": 1000000, "period": 60 } }
+      ],
+      "vars": { "MAX_BODY_BYTES": "32768", "MAX_RESULTS": "100", "WRITE_LIMIT_DESC": "load-test 1e6/min" }
+    },
+    // Points at an un-migrated empty local DB to simulate the store being unavailable.
+    "nodb": {
+      "workers_dev": false,
+      "d1_databases": [
+        { "binding": "DB", "database_name": "hub-empty", "database_id": "11111111-1111-4111-8111-111111111111", "migrations_dir": "migrations" }
+      ],
+      "vars": { "MAX_BODY_BYTES": "32768", "MAX_RESULTS": "100" }
+    },
+    // Large body cap, to probe D1's own 2 MB row/string limit locally.
+    "bigbody": {
+      "workers_dev": false,
+      "d1_databases": [
+        { "binding": "DB", "database_name": "hub-local", "database_id": "00000000-0000-4000-8000-000000000000", "migrations_dir": "migrations" }
+      ],
+      "vars": { "MAX_BODY_BYTES": "5000000", "MAX_RESULTS": "100" }
+    }
+  }
+}

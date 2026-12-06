@@ -1,0 +1,38 @@
+{
+  "name": "agent-memory-hub",
+  "version": "0.1.0",
+  "description": "Shared memory hub for AI agents: Cloudflare Worker + D1, remote MCP (Streamable HTTP) and REST, per-agent bearer tokens.",
+  "scripts": {
+    "test": "node tests/run-all.mjs 60",
+    "test:tooling": "node tests/tooling-check.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "cost": "node scripts/cost-model.mjs",
+    "dev": "wrangler dev --config wrangler.jsonc",
+    "deploy": "wrangler deploy --config wrangler.jsonc"
+  },
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "mcp-remote": "^0.17.4",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "agents": "^0.35.0",
+    "zod": "^4.6.7"
+  },
+  "allowScripts": {
+    "workerd@1.20261201.1": true
+  },
+  "private": true,
+  "keywords": [
+    "mcp",
+    "agents",
+    "memory",
+    "cloudflare-workers",
+    "d1"
+  ]
+}

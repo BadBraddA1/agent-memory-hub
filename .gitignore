@@ -1,0 +1,12 @@
+node_modules/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+!.dev.vars.example
+wrangler.jsonc
+.dev-tokens.json
+scripts/roster.json
+results/
+*.log
